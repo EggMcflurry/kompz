@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --bg: #f4f1ea;
@@ -143,7 +144,6 @@
       box-shadow: inset 3px 3px 0px rgba(24, 24, 27, 0.08);
     }
 
-    /* Tydlig fram-markering uppåt på pilfältet */
     .front-notch {
       position: absolute;
       top: 6px;
@@ -156,7 +156,6 @@
       border-bottom: 7px solid var(--muted);
     }
 
-    /* Roterande riktningspil mot närmaste butik */
     #target-arrow {
       position: absolute;
       inset: 0;
@@ -167,7 +166,6 @@
       transition: transform 0.1s steps(12);
     }
 
-    /* Analog 8-bit urtavla */
     .tick {
       position: absolute;
       top: 6px;
@@ -332,15 +330,14 @@
     </div>
 
     <div id="active-view" class="hidden">
-      <div id="status-badge" class="badge open">ÖPPET</div>
+      <div id="status-badge" class="badge open">LADDAR DATA...</div>
 
       <div class="instruments">
         <div class="instrument">
           <div class="instrument-title">Mot butiken</div>
-          <div class="dial" aria-label="Riktningspil mot närmaste Systembolaget">
+          <div class="dial">
             <div class="front-notch" title="Rakt fram"></div>
             <div id="target-arrow">
-              <!-- Pixlad riktningspil som pekar rakt upp vid 0 grader -->
               <svg width="56" height="72" viewBox="0 0 14 18" shape-rendering="crispEdges">
                 <rect x="6" y="1" width="2" height="2" fill="#4d7c0f"/>
                 <rect x="4" y="3" width="6" height="2" fill="#4d7c0f"/>
@@ -388,25 +385,24 @@
   </main>
 
   <script>
-    const STORES = [
-      { name: "Globen Shopping", lat: 59.2932, lon: 18.0812 },
-      { name: "Gullmarsplan 4", lat: 59.2985, lon: 18.0791 },
-      { name: "Ringen, Skanstull", lat: 59.3078, lon: 18.0738 },
-      { name: "Folkungagatan 56", lat: 59.3156, lon: 18.0739 },
-      { name: "Liljeholmstorget", lat: 59.3106, lon: 18.0233 },
-      { name: "Farsta Centrum", lat: 59.2435, lon: 18.0897 },
-      { name: "Sickla Köpkvarter", lat: 59.3054, lon: 18.1202 }
+    // 1. FYLL I DINA SUPABASE-UPPGIFTER HÄR:
+    const SUPABASE_URL = "https://DITT-PROJEKT.supabase.co";
+    const SUPABASE_ANON_KEY = "DIN-ANON-KEY";
+
+    // Reservlista om databasen inte nås
+    const FALLBACK_STORES = [
+      { id: "globen", name: "Globen Shopping", lat: 59.2932, lon: 18.0812, open_time: "10:00", close_time: "19:00" },
+      { id: "gullmars", name: "Gullmarsplan 4", lat: 59.2985, lon: 18.0791, open_time: "10:00", close_time: "19:00" },
+      { id: "ringen", name: "Ringen, Skanstull", lat: 59.3078, lon: 18.0738, open_time: "10:00", close_time: "19:00" },
+      { id: "folkunga", name: "Folkungagatan 56", lat: 59.3156, lon: 18.0739, open_time: "10:00", close_time: "19:00" },
+      { id: "liljeholmen", name: "Liljeholmstorget", lat: 59.3106, lon: 18.0233, open_time: "10:00", close_time: "19:00" },
+      { id: "farsta", name: "Farsta Centrum", lat: 59.2435, lon: 18.0897, open_time: "10:00", close_time: "19:00" },
+      { id: "sickla", name: "Sickla Köpkvarter", lat: 59.3054, lon: 18.1202, open_time: "10:00", close_time: "19:00" }
     ];
 
-    const SCHEDULE = {
-      1: { open: [10, 0], close: [19, 0] },
-      2: { open: [10, 0], close: [19, 0] },
-      3: { open: [10, 0], close: [19, 0] },
-      4: { open: [10, 0], close: [19, 0] },
-      5: { open: [10, 0], close: [19, 0] },
-      6: { open: [10, 0], close: [15, 0] },
-      0: null
-    };
+    let stores = [...FALLBACK_STORES];
+    let currentNearest = stores[0];
+    let dataSourceLabel = "Lokal reservlista";
 
     let targetBearing = null;
     let deviceHeading = null;
@@ -446,6 +442,23 @@
       segments.push(seg);
     }
 
+    async function loadStoresFromSupabase() {
+      if (!SUPABASE_URL.includes("supabase.co")) return;
+      try {
+        const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        const { data, error } = await sb
+          .from("systembolaget_stores")
+          .select("id, name, lat, lon, open_time, close_time, updated_at");
+
+        if (!error && data && data.length > 0) {
+          stores = data;
+          dataSourceLabel = `Live-data (${data.length} butiker)`;
+        }
+      } catch (err) {
+        console.warn("Kunde inte hämta från Supabase, använder reservlista:", err);
+      }
+    }
+
     startBtn.addEventListener("click", async () => {
       if (
         typeof DeviceOrientationEvent !== "undefined" &&
@@ -463,6 +476,9 @@
         }
       }
 
+      startBtn.textContent = "HÄMTAR BUTIKER...";
+      await loadStoresFromSupabase();
+
       startView.classList.add("hidden");
       activeView.classList.remove("hidden");
       startSensors();
@@ -474,10 +490,10 @@
         navigator.geolocation.watchPosition(
           (pos) => {
             const { latitude, longitude, accuracy } = pos.coords;
-            let nearest = STORES[0];
+            let nearest = stores[0];
             let minDist = Infinity;
 
-            for (const store of STORES) {
+            for (const store of stores) {
               const d = distanceMeters(latitude, longitude, store.lat, store.lon);
               if (d < minDist) {
                 minDist = d;
@@ -485,11 +501,12 @@
               }
             }
 
+            currentNearest = nearest;
             storeNameEl.textContent = nearest.name;
             targetBearing = bearingDegrees(latitude, longitude, nearest.lat, nearest.lon);
             distanceTextEl.textContent =
               minDist < 1000 ? `${Math.round(minDist)}m` : `${(minDist / 1000).toFixed(1)}km`;
-            gpsNoteEl.textContent = `GPS ±${Math.round(accuracy)}m`;
+            gpsNoteEl.textContent = `GPS ±${Math.round(accuracy)}m · ${dataSourceLabel}`;
             updateArrow();
           },
           (err) => {
@@ -529,37 +546,39 @@
       targetArrowEl.style.transform = `rotate(${arrowRotation}deg)`;
     }
 
-    function getStoreStatus(now) {
-      const rule = SCHEDULE[now.getDay()];
-      if (rule) {
-        const openTime = new Date(now);
-        openTime.setHours(rule.open[0], rule.open[1], 0, 0);
+    function parseTimeToday(now, hhmm) {
+      if (!hhmm) return null;
+      const [h, m] = hhmm.split(":").map(Number);
+      const dt = new Date(now);
+      dt.setHours(h, m || 0, 0, 0);
+      return dt;
+    }
 
-        const closeTime = new Date(now);
-        closeTime.setHours(rule.close[0], rule.close[1], 0, 0);
+    function getDynamicStoreStatus(now, store) {
+      const openDt = parseTimeToday(now, store.open_time);
+      const closeDt = parseTimeToday(now, store.close_time);
 
-        if (now >= openTime && now < closeTime) {
-          return { isOpen: true, start: openTime, target: closeTime };
+      if (openDt && closeDt) {
+        if (now >= openDt && now < closeDt) {
+          return { isOpen: true, start: openDt, target: closeDt, labelTime: store.close_time };
         }
-        if (now < openTime) {
-          const prevClose = new Date(now);
-          prevClose.setHours(0, 0, 0, 0);
-          return { isOpen: false, start: prevClose, target: openTime };
-        }
-      }
-
-      for (let i = 1; i <= 7; i++) {
-        const nextDay = new Date(now);
-        nextDay.setDate(now.getDate() + i);
-        const nextRule = SCHEDULE[nextDay.getDay()];
-        if (nextRule) {
-          nextDay.setHours(nextRule.open[0], nextRule.open[1], 0, 0);
-          const startRef = new Date(now);
-          startRef.setHours(rule ? rule.close[0] : 0, 0, 0, 0);
-          return { isOpen: false, start: startRef, target: nextDay };
+        if (now < openDt) {
+          const midnight = new Date(now);
+          midnight.setHours(0, 0, 0, 0);
+          return { isOpen: false, start: midnight, target: openDt, labelTime: store.open_time };
         }
       }
-      return { isOpen: false, start: now, target: now };
+
+      // Stängt resten av dagen (eller söndag/röd dag) -> räkna mot imorgon kl 10:00 som riktmärke
+      const tomorrow = new Date(now);
+      tomorrow.setDate(now.getDate() + (now.getDay() === 6 ? 2 : 1));
+      tomorrow.setHours(10, 0, 0, 0);
+      return {
+        isOpen: false,
+        start: closeDt || now,
+        target: tomorrow,
+        labelTime: "10:00"
+      };
     }
 
     function startClock() {
@@ -573,7 +592,7 @@
         minuteHandEl.style.transform = `rotate(${min * 6}deg)`;
         hourHandEl.style.transform = `rotate(${hr * 30}deg)`;
 
-        const status = getStoreStatus(now);
+        const status = getDynamicStoreStatus(now, currentNearest);
         const targetHour12 = (status.target.getHours() % 12) + status.target.getMinutes() / 60;
         closeMarkerEl.style.transform = `rotate(${targetHour12 * 30}deg)`;
 
@@ -599,12 +618,12 @@
         barPercentEl.textContent = `${Math.round(ratio * 100)}%`;
 
         if (status.isOpen) {
-          statusBadgeEl.textContent = `ÖPPET · STÄNGER ${pad(status.target.getHours())}:00`;
+          statusBadgeEl.textContent = `ÖPPET · STÄNGER ${status.labelTime}`;
           statusBadgeEl.className = "badge open";
           barTitleEl.textContent = "ÖPPETTID KVAR";
           countdownLabelEl.textContent = "Till stängning";
         } else {
-          statusBadgeEl.textContent = `STÄNGT · ÖPPNAR ${pad(status.target.getHours())}:00`;
+          statusBadgeEl.textContent = `STÄNGT · ÖPPNAR ${status.labelTime}`;
           statusBadgeEl.className = "badge closed";
           barTitleEl.textContent = "VÄNTAN TILL ÖPPNING";
           countdownLabelEl.textContent = "Till öppning";
