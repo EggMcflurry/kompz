@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Systembolaget — 8-Bit Nordic Compass</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f4f1ea;
+      --surface: #fcfbf8;
+      --border: #27272a;
+      --grid-line: #e4e0d6;
+      --ink: #18181b;
+      --muted: #71717a;
+      --sage: #4d7c0f;
+      --sage-bg: #ecfccb;
+      --rust: #b91c1c;
+      --rust-bg: #fee2e2;
+      --wood: #b08d57;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Silkscreen", monospace;
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: 20px 20px;
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 410px;
+      background: var(--surface);
+      border: 3px solid var(--border);
+      box-shadow: 6px 6px 0px var(--border);
+      padding: 24px 18px;
+      text-align: center;
+    }
+
+    .eyebrow {
+      font-size: 0.68rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      font-family: "Press Start 2P", monospace;
+      font-size: 1.15rem;
+      line-height: 1.4;
+      margin-bottom: 8px;
+    }
+
+    #store-name {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 18px;
+      min-height: 1.3em;
+    }
+
+    button#start-btn {
+      font-family: "Press Start 2P", monospace;
+      width: 100%;
+      background: var(--ink);
+      color: #ffffff;
+      border: 3px solid var(--border);
+      box-shadow: 4px 4px 0px var(--wood);
+      padding: 16px 14px;
+      font-size: 0.72rem;
+      line-height: 1.5;
+      cursor: pointer;
+    }
+
+    button#start-btn:active {
+      transform: translate(3px, 3px);
+      box-shadow: 1px 1px 0px var(--wood);
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 6px 12px;
+      border: 2px solid var(--border);
+      margin-bottom: 20px;
+    }
+
+    .badge.open {
+      background: var(--sage-bg);
+      color: var(--sage);
+    }
+
+    .badge.closed {
+      background: var(--rust-bg);
+      color: var(--rust);
+    }
+
+    .instruments {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .instrument {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .instrument-title {
+      font-size: 0.68rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .dial {
+      position: relative;
+      width: 148px;
+      height: 148px;
+      border-radius: 50%;
+      background: var(--bg);
+      border: 3px solid var(--border);
+      box-shadow: inset 3px 3px 0px rgba(24, 24, 27, 0.08);
+    }
+
+    .cardinal {
+      position: absolute;
+      font-family: "Press Start 2P", monospace;
+      font-size: 0.55rem;
+      color: var(--muted);
+      transform: translate(-50%, -50%);
+    }
+
+    .cardinal.n { top: 15px; left: 50%; color: var(--rust); }
+    .cardinal.e { top: 50%; left: calc(100% - 15px); }
+    .cardinal.s { top: calc(100% - 15px); left: 50%; }
+    .cardinal.w { top: 50%; left: 15px; }
+
+    /* Pixlad kompassnål */
+    #needle {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-origin: 50% 50%;
+      transition: transform 0.1s steps(12);
+    }
+
+    /* Analog 8-bit urtavla */
+    .tick {
+      position: absolute;
+      top: 6px;
+      left: 50%;
+      width: 3px;
+      height: 6px;
+      margin-left: -1.5px;
+      background: #a1a1aa;
+      transform-origin: 50% 65px;
+    }
+
+    .tick.major {
+      width: 4px;
+      height: 9px;
+      margin-left: -2px;
+      background: var(--ink);
+    }
+
+    #close-marker {
+      position: absolute;
+      top: 17px;
+      left: 50%;
+      width: 8px;
+      height: 8px;
+      margin-left: -4px;
+      background: var(--rust);
+      border: 1.5px solid var(--border);
+      transform-origin: 50% 54px;
+      z-index: 2;
+    }
+
+    .hand {
+      position: absolute;
+      bottom: 50%;
+      left: 50%;
+      transform-origin: 50% 100%;
+    }
+
+    #hour-hand {
+      width: 5px;
+      height: 34px;
+      margin-left: -2.5px;
+      background: var(--ink);
+      z-index: 3;
+    }
+
+    #minute-hand {
+      width: 4px;
+      height: 48px;
+      margin-left: -2px;
+      background: var(--ink);
+      z-index: 4;
+    }
+
+    #second-hand {
+      width: 2px;
+      height: 55px;
+      margin-left: -1px;
+      background: var(--wood);
+      z-index: 5;
+    }
+
+    .pivot {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 10px;
+      height: 10px;
+      margin: -5px 0 0 -5px;
+      background: var(--wood);
+      border: 2px solid var(--border);
+      z-index: 6;
+    }
+
+    /* 8-bit statusmätare för öppettid */
+    .pixel-bar-wrap {
+      margin-bottom: 18px;
+      text-align: left;
+    }
+
+    .pixel-bar-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.65rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .pixel-bar {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 3px;
+      padding: 4px;
+      background: var(--bg);
+      border: 2px solid var(--border);
+    }
+
+    .pixel-segment {
+      height: 10px;
+      background: #e4e4e7;
+    }
+
+    .pixel-segment.active-open {
+      background: var(--sage);
+    }
+
+    .pixel-segment.active-closed {
+      background: var(--rust);
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-top: 2px dashed var(--border);
+      padding-top: 16px;
+      gap: 10px;
+    }
+
+    .stat-value {
+      font-family: "Press Start 2P", monospace;
+      font-size: 0.85rem;
+      line-height: 1.4;
+    }
+
+    .stat-label {
+      font-size: 0.68rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    #gps-note {
+      margin-top: 14px;
+      font-size: 0.68rem;
+      color: var(--muted);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @media (max-width: 360px) {
+      .dial {
+        width: 128px;
+        height: 128px;
+      }
+      .tick {
+        transform-origin: 50% 55px;
+      }
+      #close-marker {
+        transform-origin: 50% 44px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="eyebrow">Närmaste ombud</div>
+    <h1>Systembolaget</h1>
+    <div id="store-name">Tryck nedan för att starta</div>
+
+    <div id="start-view">
+      <button id="start-btn">STARTA KOMPASS</button>
+    </div>
+
+    <div id="active-view" class="hidden">
+      <div id="status-badge" class="badge open">ÖPPET</div>
+
+      <div class="instruments">
+        <div class="instrument">
+          <div class="instrument-title">Riktning</div>
+          <div class="dial">
+            <span class="cardinal n">N</span>
+            <span class="cardinal e">Ö</span>
+            <span class="cardinal s">S</span>
+            <span class="cardinal w">V</span>
+            <div id="needle">
+              <!-- Pixlad kompassnål -->
+              <svg width="28" height="96" viewBox="0 0 7 24" shape-rendering="crispEdges">
+                <rect x="3" y="1" width="1" height="2" fill="#4d7c0f"/>
+                <rect x="2" y="3" width="3" height="2" fill="#4d7c0f"/>
+                <rect x="1" y="5" width="5" height="3" fill="#4d7c0f"/>
+                <rect x="0" y="8" width="7" height="4" fill="#4d7c0f"/>
+                <rect x="0" y="12" width="7" height="4" fill="#d4d4d8"/>
+                <rect x="1" y="16" width="5" height="3" fill="#d4d4d8"/>
+                <rect x="2" y="19" width="3" height="2" fill="#d4d4d8"/>
+                <rect x="3" y="21" width="1" height="2" fill="#d4d4d8"/>
+              </svg>
+            </div>
+            <div class="pivot"></div>
+          </div>
+        </div>
+
+        <div class="instrument">
+          <div class="instrument-title">Klockan</div>
+          <div class="dial" id="clock-dial">
+            <div id="close-marker" title="Stängningstid"></div>
+            <div id="hour-hand" class="hand"></div>
+            <div id="minute-hand" class="hand"></div>
+            <div id="second-hand" class="hand"></div>
+            <div class="pivot"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pixel-bar-wrap">
+        <div class="pixel-bar-header">
+          <span id="bar-title">TID KVAR IDAG</span>
+          <span id="bar-percent">--%</span>
+        </div>
+        <div class="pixel-bar" id="pixel-bar"></div>
+      </div>
+
+      <div class="stats">
+        <div>
+          <div class="stat-value" id="distance-text">-- m</div>
+          <div class="stat-label">Avstånd</div>
+        </div>
+        <div>
+          <div class="stat-value" id="countdown-text">--:--:--</div>
+          <div class="stat-label" id="countdown-label">Till stängning</div>
+        </div>
+      </div>
+
+      <div id="gps-note">Söker GPS...</div>
+    </div>
+  </main>
+
+  <script>
+    const STORES = [
+      { name: "Globen Shopping", lat: 59.2932, lon: 18.0812 },
+      { name: "Gullmarsplan 4", lat: 59.2985, lon: 18.0791 },
+      { name: "Ringen, Skanstull", lat: 59.3078, lon: 18.0738 },
+      { name: "Folkungagatan 56", lat: 59.3156, lon: 18.0739 },
+      { name: "Liljeholmstorget", lat: 59.3106, lon: 18.0233 },
+      { name: "Farsta Centrum", lat: 59.2435, lon: 18.0897 },
+      { name: "Sickla Köpkvarter", lat: 59.3054, lon: 18.1202 }
+    ];
+
+    const SCHEDULE = {
+      1: { open: [10, 0], close: [19, 0] },
+      2: { open: [10, 0], close: [19, 0] },
+      3: { open: [10, 0], close: [19, 0] },
+      4: { open: [10, 0], close: [19, 0] },
+      5: { open: [10, 0], close: [19, 0] },
+      6: { open: [10, 0], close: [15, 0] },
+      0: null
+    };
+
+    let targetBearing = null;
+    let deviceHeading = null;
+    let needleRotation = 0;
+
+    const startView = document.getElementById("start-view");
+    const activeView = document.getElementById("active-view");
+    const startBtn = document.getElementById("start-btn");
+    const storeNameEl = document.getElementById("store-name");
+    const statusBadgeEl = document.getElementById("status-badge");
+    const needleEl = document.getElementById("needle");
+    const clockDialEl = document.getElementById("clock-dial");
+    const closeMarkerEl = document.getElementById("close-marker");
+    const hourHandEl = document.getElementById("hour-hand");
+    const minuteHandEl = document.getElementById("minute-hand");
+    const secondHandEl = document.getElementById("second-hand");
+    const distanceTextEl = document.getElementById("distance-text");
+    const countdownTextEl = document.getElementById("countdown-text");
+    const countdownLabelEl = document.getElementById("countdown-label");
+    const gpsNoteEl = document.getElementById("gps-note");
+    const pixelBarEl = document.getElementById("pixel-bar");
+    const barTitleEl = document.getElementById("bar-title");
+    const barPercentEl = document.getElementById("bar-percent");
+
+    // 12 timmarkeringar på urtavlan
+    for (let i = 0; i < 12; i++) {
+      const tick = document.createElement("div");
+      tick.className = i % 3 === 0 ? "tick major" : "tick";
+      tick.style.transform = `rotate(${i * 30}deg)`;
+      clockDialEl.appendChild(tick);
+    }
+
+    // 12 segment i 8-bit mätaren
+    const segments = [];
+    for (let i = 0; i < 12; i++) {
+      const seg = document.createElement("div");
+      seg.className = "pixel-segment";
+      pixelBarEl.appendChild(seg);
+      segments.push(seg);
+    }
+
+    startBtn.addEventListener("click", async () => {
+      if (
+        typeof DeviceOrientationEvent !== "undefined" &&
+        typeof DeviceOrientationEvent.requestPermission === "function"
+      ) {
+        try {
+          const res = await DeviceOrientationEvent.requestPermission();
+          if (res !== "granted") {
+            alert("Kompassbehörighet nekades.");
+            return;
+          }
+        } catch (err) {
+          alert("Kunde inte starta kompass: " + err.message);
+          return;
+        }
+      }
+
+      startView.classList.add("hidden");
+      activeView.classList.remove("hidden");
+      startSensors();
+      startClock();
+    });
+
+    function startSensors() {
+      if ("geolocation" in navigator) {
+        navigator.geolocation.watchPosition(
+          (pos) => {
+            const { latitude, longitude, accuracy } = pos.coords;
+            let nearest = STORES[0];
+            let minDist = Infinity;
+
+            for (const store of STORES) {
+              const d = distanceMeters(latitude, longitude, store.lat, store.lon);
+              if (d < minDist) {
+                minDist = d;
+                nearest = store;
+              }
+            }
+
+            storeNameEl.textContent = nearest.name;
+            targetBearing = bearingDegrees(latitude, longitude, nearest.lat, nearest.lon);
+            distanceTextEl.textContent =
+              minDist < 1000 ? `${Math.round(minDist)}m` : `${(minDist / 1000).toFixed(1)}km`;
+            gpsNoteEl.textContent = `GPS ±${Math.round(accuracy)}m`;
+            updateNeedle();
+          },
+          (err) => {
+            gpsNoteEl.textContent = "GPS-FEL: " + err.message;
+          },
+          { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
+        );
+      }
+
+      if ("ondeviceorientationabsolute" in window) {
+        window.addEventListener("deviceorientationabsolute", handleOrientation, true);
+      } else {
+        window.addEventListener("deviceorientation", handleOrientation, true);
+      }
+    }
+
+    function handleOrientation(e) {
+      let heading = null;
+      if (typeof e.webkitCompassHeading === "number") {
+        heading = e.webkitCompassHeading;
+      } else if (typeof e.alpha === "number") {
+        heading = (360 - e.alpha) % 360;
+      }
+      if (heading !== null) {
+        deviceHeading = heading;
+        updateNeedle();
+      }
+    }
+
+    function updateNeedle() {
+      if (targetBearing === null || deviceHeading === null) return;
+      const desired = (targetBearing - deviceHeading + 360) % 360;
+      let diff = desired - (needleRotation % 360);
+      if (diff < -180) diff += 360;
+      if (diff > 180) diff -= 360;
+      needleRotation += diff;
+      needleEl.style.transform = `rotate(${needleRotation}deg)`;
+    }
+
+    function getStoreStatus(now) {
+      const rule = SCHEDULE[now.getDay()];
+      if (rule) {
+        const openTime = new Date(now);
+        openTime.setHours(rule.open[0], rule.open[1], 0, 0);
+
+        const closeTime = new Date(now);
+        closeTime.setHours(rule.close[0], rule.close[1], 0, 0);
+
+        if (now >= openTime && now < closeTime) {
+          return { isOpen: true, start: openTime, target: closeTime };
+        }
+        if (now < openTime) {
+          const prevClose = new Date(now);
+          prevClose.setHours(0, 0, 0, 0);
+          return { isOpen: false, start: prevClose, target: openTime };
+        }
+      }
+
+      for (let i = 1; i <= 7; i++) {
+        const nextDay = new Date(now);
+        nextDay.setDate(now.getDate() + i);
+        const nextRule = SCHEDULE[nextDay.getDay()];
+        if (nextRule) {
+          nextDay.setHours(nextRule.open[0], nextRule.open[1], 0, 0);
+          const startRef = new Date(now);
+          startRef.setHours(rule ? rule.close[0] : 0, 0, 0, 0);
+          return { isOpen: false, start: startRef, target: nextDay };
+        }
+      }
+      return { isOpen: false, start: now, target: now };
+    }
+
+    function startClock() {
+      const update = () => {
+        const now = new Date();
+        // Mekaniska 8-bitars steg (heltal på sekundvisaren)
+        const sec = now.getSeconds();
+        const min = now.getMinutes() + sec / 60;
+        const hr = (now.getHours() % 12) + min / 60;
+
+        secondHandEl.style.transform = `rotate(${sec * 6}deg)`;
+        minuteHandEl.style.transform = `rotate(${min * 6}deg)`;
+        hourHandEl.style.transform = `rotate(${hr * 30}deg)`;
+
+        const status = getStoreStatus(now);
+        const targetHour12 = (status.target.getHours() % 12) + status.target.getMinutes() / 60;
+        closeMarkerEl.style.transform = `rotate(${targetHour12 * 30}deg)`;
+
+        const remainingMs = Math.max(0, status.target - now);
+        const totalWindowMs = Math.max(1, status.target - status.start);
+        const ratio = Math.min(1, Math.max(0, remainingMs / totalWindowMs));
+        const activeCount = Math.ceil(ratio * segments.length);
+
+        segments.forEach((seg, idx) => {
+          seg.className = "pixel-segment";
+          if (idx < activeCount) {
+            seg.classList.add(status.isOpen ? "active-open" : "active-closed");
+          }
+        });
+
+        const totalSec = Math.floor(remainingMs / 1000);
+        const h = Math.floor(totalSec / 3600);
+        const m = Math.floor((totalSec % 3600) / 60);
+        const s = totalSec % 60;
+        const pad = (n) => String(n).padStart(2, "0");
+
+        countdownTextEl.textContent = `${pad(h)}:${pad(m)}:${pad(s)}`;
+        barPercentEl.textContent = `${Math.round(ratio * 100)}%`;
+
+        if (status.isOpen) {
+          statusBadgeEl.textContent = `ÖPPET · STÄNGER ${pad(status.target.getHours())}:00`;
+          statusBadgeEl.className = "badge open";
+          barTitleEl.textContent = "ÖPPETTID KVAR";
+          countdownLabelEl.textContent = "Till stängning";
+        } else {
+          statusBadgeEl.textContent = `STÄNGT · ÖPPNAR ${pad(status.target.getHours())}:00`;
+          statusBadgeEl.className = "badge closed";
+          barTitleEl.textContent = "VÄNTAN TILL ÖPPNING";
+          countdownLabelEl.textContent = "Till öppning";
+        }
+      };
+
+      update();
+      setInterval(update, 250);
+    }
+
+    function bearingDegrees(lat1, lon1, lat2, lon2) {
+      const toRad = (d) => (d * Math.PI) / 180;
+      const toDeg = (r) => (r * 180) / Math.PI;
+      const dLon = toRad(lon2 - lon1);
+      const y = Math.sin(dLon) * Math.cos(toRad(lat2));
+      const x =
+        Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+        Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    function distanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371e3;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+  </script>
+</body>
+</html>
