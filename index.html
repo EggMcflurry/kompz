@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Systembolaget — 8-Bit Nordic Compass</title>
+  <title>Systembolaget — 8-Bit Riktningspil</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
@@ -143,21 +143,21 @@
       box-shadow: inset 3px 3px 0px rgba(24, 24, 27, 0.08);
     }
 
-    .cardinal {
+    /* Tydlig fram-markering uppåt på pilfältet */
+    .front-notch {
       position: absolute;
-      font-family: "Press Start 2P", monospace;
-      font-size: 0.55rem;
-      color: var(--muted);
-      transform: translate(-50%, -50%);
+      top: 6px;
+      left: 50%;
+      width: 0;
+      height: 0;
+      margin-left: -5px;
+      border-left: 5px solid transparent;
+      border-right: 5px solid transparent;
+      border-bottom: 7px solid var(--muted);
     }
 
-    .cardinal.n { top: 15px; left: 50%; color: var(--rust); }
-    .cardinal.e { top: 50%; left: calc(100% - 15px); }
-    .cardinal.s { top: calc(100% - 15px); left: 50%; }
-    .cardinal.w { top: 50%; left: 15px; }
-
-    /* Pixlad kompassnål */
-    #needle {
+    /* Roterande riktningspil mot närmaste butik */
+    #target-arrow {
       position: absolute;
       inset: 0;
       display: flex;
@@ -242,7 +242,6 @@
       z-index: 6;
     }
 
-    /* 8-bit statusmätare för öppettid */
     .pixel-bar-wrap {
       margin-bottom: 18px;
       text-align: left;
@@ -329,7 +328,7 @@
     <div id="store-name">Tryck nedan för att starta</div>
 
     <div id="start-view">
-      <button id="start-btn">STARTA KOMPASS</button>
+      <button id="start-btn">STARTA RIKTNING & UR</button>
     </div>
 
     <div id="active-view" class="hidden">
@@ -337,26 +336,19 @@
 
       <div class="instruments">
         <div class="instrument">
-          <div class="instrument-title">Riktning</div>
-          <div class="dial">
-            <span class="cardinal n">N</span>
-            <span class="cardinal e">Ö</span>
-            <span class="cardinal s">S</span>
-            <span class="cardinal w">V</span>
-            <div id="needle">
-              <!-- Pixlad kompassnål -->
-              <svg width="28" height="96" viewBox="0 0 7 24" shape-rendering="crispEdges">
-                <rect x="3" y="1" width="1" height="2" fill="#4d7c0f"/>
-                <rect x="2" y="3" width="3" height="2" fill="#4d7c0f"/>
-                <rect x="1" y="5" width="5" height="3" fill="#4d7c0f"/>
-                <rect x="0" y="8" width="7" height="4" fill="#4d7c0f"/>
-                <rect x="0" y="12" width="7" height="4" fill="#d4d4d8"/>
-                <rect x="1" y="16" width="5" height="3" fill="#d4d4d8"/>
-                <rect x="2" y="19" width="3" height="2" fill="#d4d4d8"/>
-                <rect x="3" y="21" width="1" height="2" fill="#d4d4d8"/>
+          <div class="instrument-title">Mot butiken</div>
+          <div class="dial" aria-label="Riktningspil mot närmaste Systembolaget">
+            <div class="front-notch" title="Rakt fram"></div>
+            <div id="target-arrow">
+              <!-- Pixlad riktningspil som pekar rakt upp vid 0 grader -->
+              <svg width="56" height="72" viewBox="0 0 14 18" shape-rendering="crispEdges">
+                <rect x="6" y="1" width="2" height="2" fill="#4d7c0f"/>
+                <rect x="4" y="3" width="6" height="2" fill="#4d7c0f"/>
+                <rect x="2" y="5" width="10" height="2" fill="#4d7c0f"/>
+                <rect x="0" y="7" width="14" height="2" fill="#4d7c0f"/>
+                <rect x="5" y="9" width="4" height="8" fill="#18181b"/>
               </svg>
             </div>
-            <div class="pivot"></div>
           </div>
         </div>
 
@@ -418,14 +410,14 @@
 
     let targetBearing = null;
     let deviceHeading = null;
-    let needleRotation = 0;
+    let arrowRotation = 0;
 
     const startView = document.getElementById("start-view");
     const activeView = document.getElementById("active-view");
     const startBtn = document.getElementById("start-btn");
     const storeNameEl = document.getElementById("store-name");
     const statusBadgeEl = document.getElementById("status-badge");
-    const needleEl = document.getElementById("needle");
+    const targetArrowEl = document.getElementById("target-arrow");
     const clockDialEl = document.getElementById("clock-dial");
     const closeMarkerEl = document.getElementById("close-marker");
     const hourHandEl = document.getElementById("hour-hand");
@@ -439,7 +431,6 @@
     const barTitleEl = document.getElementById("bar-title");
     const barPercentEl = document.getElementById("bar-percent");
 
-    // 12 timmarkeringar på urtavlan
     for (let i = 0; i < 12; i++) {
       const tick = document.createElement("div");
       tick.className = i % 3 === 0 ? "tick major" : "tick";
@@ -447,7 +438,6 @@
       clockDialEl.appendChild(tick);
     }
 
-    // 12 segment i 8-bit mätaren
     const segments = [];
     for (let i = 0; i < 12; i++) {
       const seg = document.createElement("div");
@@ -464,11 +454,11 @@
         try {
           const res = await DeviceOrientationEvent.requestPermission();
           if (res !== "granted") {
-            alert("Kompassbehörighet nekades.");
+            alert("Behörighet till rörelsesensorer nekades.");
             return;
           }
         } catch (err) {
-          alert("Kunde inte starta kompass: " + err.message);
+          alert("Kunde inte starta sensorer: " + err.message);
           return;
         }
       }
@@ -500,7 +490,7 @@
             distanceTextEl.textContent =
               minDist < 1000 ? `${Math.round(minDist)}m` : `${(minDist / 1000).toFixed(1)}km`;
             gpsNoteEl.textContent = `GPS ±${Math.round(accuracy)}m`;
-            updateNeedle();
+            updateArrow();
           },
           (err) => {
             gpsNoteEl.textContent = "GPS-FEL: " + err.message;
@@ -525,18 +515,18 @@
       }
       if (heading !== null) {
         deviceHeading = heading;
-        updateNeedle();
+        updateArrow();
       }
     }
 
-    function updateNeedle() {
+    function updateArrow() {
       if (targetBearing === null || deviceHeading === null) return;
       const desired = (targetBearing - deviceHeading + 360) % 360;
-      let diff = desired - (needleRotation % 360);
+      let diff = desired - (arrowRotation % 360);
       if (diff < -180) diff += 360;
       if (diff > 180) diff -= 360;
-      needleRotation += diff;
-      needleEl.style.transform = `rotate(${needleRotation}deg)`;
+      arrowRotation += diff;
+      targetArrowEl.style.transform = `rotate(${arrowRotation}deg)`;
     }
 
     function getStoreStatus(now) {
@@ -575,7 +565,6 @@
     function startClock() {
       const update = () => {
         const now = new Date();
-        // Mekaniska 8-bitars steg (heltal på sekundvisaren)
         const sec = now.getSeconds();
         const min = now.getMinutes() + sec / 60;
         const hr = (now.getHours() % 12) + min / 60;
